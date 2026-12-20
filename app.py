@@ -31,7 +31,10 @@ with st.sidebar:
     st.markdown('**Scope:** US reports only; 2014 ends 8 May. Archive counts are not verified events or population-adjusted rates.')
 
 d=filter_data(full,years,states,shapes,hours,logs,flags)
-st.caption(f'{len(d):,} of {len(full):,} reports match your filters. All views use this selection.')
+if len(d) == len(full):
+    st.caption(f'Showing all {len(full):,} reports.')
+else:
+    st.caption(f'Your filters selected {len(d):,} of {len(full):,} reports ({len(d)/len(full):.1%}).')
 if d.empty: st.warning('No matching reports. Widen the filters or reset them.'); st.stop()
 cols=st.columns(4)
 cols[0].metric('Reports',f'{len(d):,}'); cols[1].metric('Median duration',f'{d.duration_seconds.median():,.0f} s'); cols[2].metric('Evening share',f'{d.hour.between(18,23).mean():.1%}'); cols[3].metric('Median reporting lag',f'{d.reporting_lag_days.median():,.0f} days' if d.reporting_lag_days.notna().any() else 'N/A')

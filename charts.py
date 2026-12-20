@@ -19,7 +19,7 @@ def annual(d):
     peak=int(s.idxmax()); n=int(s.max())
     f=go.Figure(go.Scatter(x=s.index,y=s.values,mode='lines+markers',line=dict(color=BLUE,width=2),hovertemplate='%{x}: %{y:,} reports<extra></extra>'))
     f.add_scatter(x=[peak],y=[n],mode='markers',marker=dict(color=GOLD,size=12),showlegend=False,hoverinfo='skip')
-    f.add_annotation(x=peak,y=n,text=f'Peak: {peak} | {n:,}',showarrow=True,arrowhead=2,ax=-75,ay=-35,bgcolor='white')
+    f.add_annotation(x=peak,y=n,text=f'Peak: {peak} | {n:,}',showarrow=True,arrowhead=2,ax=70 if peak < s.index.min() + (s.index.max()-s.index.min())/2 else -70,ay=-32,bgcolor='white')
     f.update_layout(title='Annual sighting reports',showlegend=False)
     if 2014 in s.index: f.add_vline(x=2014,line_dash='dot',line_color='#738699'); f.add_annotation(x=2014,y=0,yref='paper',text='2014 partial',showarrow=False,xanchor='right',yshift=12)
     return style(f,'Sighting year','Reports')
@@ -43,12 +43,16 @@ def boxplot(d):
 
 def scatter(d):
     a=d.dropna(subset=['year','duration_seconds']); sample=a.sample(min(len(a),4500),random_state=42); r=a[['year','duration_seconds']].corr(method='spearman').iloc[0,1]; label=f'{r:.3f}' if pd.notna(r) else 'undefined (constant or insufficient data)'
-    f=px.scatter(sample,x='year',y='duration_seconds',log_y=True,hover_data=['shape','state'],opacity=.45,color_discrete_sequence=[BLUE],title=f'Year versus duration<br><sup>Full filtered Spearman ρ: {label}; displaying {len(sample):,} reports</sup>'); return style(f,'Sighting year','Duration (seconds, log axis)')
+    f=px.scatter(sample,x='year',y='duration_seconds',log_y=True,hover_data=['shape','state'],opacity=.45,color_discrete_sequence=[BLUE],title=f'Year versus duration<br><sup>Showing {len(sample):,} of {len(a):,} reports</sup>')
+    f.add_annotation(x=0.02,y=0.98,xref='paper',yref='paper',xanchor='left',yanchor='top',
+                     text=f'<b>Spearman rho = {label}</b>' if pd.notna(r) else 'Correlation undefined',
+                     showarrow=False,bgcolor=INK,font=dict(color='white'),borderpad=5)
+    return style(f,'Sighting year','Duration (seconds, log axis)')
 
 def heatmap(d):
     p=pd.crosstab(d.month,d.hour).reindex(index=range(1,13),columns=range(24),fill_value=0); i,j=np.unravel_index(p.values.argmax(),p.shape); n=int(p.iloc[i,j])
     f=go.Figure(go.Heatmap(z=p.values,x=list(range(24)),y=MONTHS,colorscale='Viridis',hovertemplate='%{y}, %{x}:00<br>%{z:,} reports<extra></extra>',colorbar=dict(title='Reports')))
-    f.add_annotation(x=j,y=MONTHS[i],text=f'Peak: {n:,}',showarrow=True,ax=-48,ay=-32,bgcolor='white',font=dict(color=INK))
+    f.add_annotation(x=j,y=MONTHS[i],text=f'Peak: {n:,}',showarrow=True,ax=60 if j<12 else -60,ay=35 if i<6 else -35,bgcolor='white',font=dict(color=INK))
     f.update_layout(title=f'Reports by month and recorded hour<br><sup>Peak cell: {MONTHS[i]} at {j:02d}:00 ({n:,} reports)</sup>'); f.update_yaxes(autorange='reversed'); return style(f,'Recorded hour','Month')
 
 def map_states(d):
@@ -57,10 +61,25 @@ def map_states(d):
     a=d[d.state.isin(valid)].state.value_counts().rename_axis('state').reset_index(name='reports'); omitted=len(d)-int(a.reports.sum())
     if a.empty:
         f=go.Figure(); f.add_annotation(text='No standard state codes in selection',showarrow=False); return style(f)
-    peak=a.iloc[0]; f=px.choropleth(a,locations='state',locationmode='USA-states',scope='usa',color='reports',color_continuous_scale='Teal',title=f'US state distribution<br><sup>Leading mapped state: {peak.state} ({peak.reports:,}); unmapped: {omitted:,}</sup>'); return style(f)
+    peak=a.iloc[0]; f=px.choropleth(a,locations='state',locationmode='USA-states',scope='usa',color='reports',color_continuous_scale='Teal',title=f'US state distribution<br><sup>{int(a.reports.sum()):,} mapped reports · {omitted:,} unmapped</sup>')
+    f.add_annotation(x=0.5,y=0,xref='paper',yref='paper',yanchor='top',
+                     text=f'<b>{peak.state}</b> leads with {peak.reports:,} reports ({peak.reports/len(d):.1%} of selection)',
+                     showarrow=False,bgcolor=INK,font=dict(color='white'),borderpad=5)
+    return style(f)
 
 def hotspots(d,metric,min_reports):
     a=d.groupby(['state','time_period'],observed=True).agg(reports=('state','size'),median_seconds=('duration_seconds','median')).reset_index(); a['time_period']=a.time_period.astype(str); a=a[a.reports>=min_reports].copy()
     if a.empty: return None,a
     a['within_state_pct']=100*a.reports/a.state.map(d.state.value_counts()); a=a.sort_values(metric,ascending=False); best=a.iloc[0]; top=a.head(24).copy(); top['group']=top.state+' | '+top.time_period
-    f=px.bar(top.sort_values(metric),x=metric,y='group',orientation='h',color='time_period',hover_data=['reports','median_seconds','within_state_pct'],title=f'Hotspot explorer: {best.state} at {best.time_period}<br><sup>Leading group: {best[metric]:,.1f} {metric.replace("_"," ")}</sup>'); f.update_layout(height=740,legend_title='Recorded hours'); return style(f,metric.replace('_',' ').title(),'State | hour band').update_layout(height=740),a
+    labels={'reports':'Reports','within_state_pct':'Within-state share','median_seconds':'Median duration'}
+    value={'reports':f'{best.reports:,.0f} reports','within_state_pct':f'{best.within_state_pct:.1f}%',
+           'median_seconds':f'{best.median_seconds:,.1f} s'}[metric]
+    order=top.group.tolist()[::-1]
+    f=px.bar(top,x=metric,y='group',orientation='h',color='time_period',
+             hover_data=['reports','median_seconds','within_state_pct'],
+             title=f'Hotspot explorer<br><sup>{labels[metric]} by state and recorded hour band</sup>')
+    f.update_yaxes(categoryorder='array',categoryarray=order)
+    f.update_xaxes(range=[0,max(1,float(best[metric])*1.12)])
+    f.add_annotation(x=best[metric],y=order[-1],text=f'<b>{value}</b>',showarrow=True,
+                     arrowhead=2,ax=-65,ay=0,bgcolor=INK,font=dict(color='white'),borderpad=4)
+    return style(f,labels[metric],'State | hour band').update_layout(height=740,legend_title='Recorded hours'),a
