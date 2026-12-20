@@ -64,7 +64,7 @@ with durations:
     chart(charts.scatter(d),'scatter',insights.scatter(d)); st.caption('A log scale shows the long right tail. The scatter display is sampled for performance, but Spearman correlation uses all filtered rows.')
 with individual:
     st.subheader('Individual component — State × time hotspot explorer')
-    st.caption(os.getenv('STUDENT_LABEL','Abdulrahman Ashraf'))
+    st.caption(os.getenv('STUDENT_LABEL','Abdulrahman Ashraf | University ID: 202210005'))
     st.write('Compare state and hour-band reporting patterns by volume, within-state share or typical duration. Use the minimum group size to avoid interpreting very small groups.')
     metric=st.selectbox('Ranking metric',['reports','within_state_pct','median_seconds'],format_func=lambda v:{'reports':'Number of reports','within_state_pct':'Share of filtered state reports (%)','median_seconds':'Median duration (seconds)'}[v])
     threshold=st.number_input('Minimum reports per group',1,10000,25,step=1)
